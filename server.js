@@ -6,18 +6,44 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// PEGA AQUÍ TU WEBHOOK DE DISCORD
-const DISCORD_WEBHOOK_URL = 'https://discord.com/api/webhooks/1489111683463905433/JXszuY04g2pgIVOsq8jY7HZ9bqKqX4GHjPFey4rA1_NeGlYhVWOBIDn1SDL5NllpsZnW';
+const DISCORD_WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL;
 
 app.post('/send', async (req, res) => {
     try {
-        const { content, username, avatar_url, embeds } = req.body;
+        const { player, item, rarity, content, embeds } = req.body;
         
-        const payload = {};
-        if (content) payload.content = content;
-        if (username) payload.username = username;
-        if (avatar_url) payload.avatar_url = avatar_url;
-        if (embeds) payload.embeds = embeds;
+        let payload = {};
+        
+        // Si viene con formato de Roblox (player, item, rarity)
+        if (player && item) {
+            const colors = {
+                ['Common']: 0x808080,
+                ['Uncommon']: 0x00ff00,
+                ['Rare']: 0x0099ff,
+                ['Epic']: 0x9900ff,
+                ['Legendary']: 0xff9900,
+                ['Mythic']: 0xff0000
+            };
+            
+            payload.embeds = [{
+                title: '🎁 Nuevo Item Obtenido!',
+                color: colors[rarity] || 0x5865F2,
+                fields: [
+                    { name: 'Jugador', value: player, inline: true },
+                    { name: 'Item', value: item, inline: true },
+                    { name: 'Rareza', value: rarity || 'Desconocida', inline: true }
+                ],
+                timestamp: new Date().toISOString()
+            }];
+        } 
+        // Si viene con formato personalizado
+        else if (content || embeds) {
+            if (content) payload.content = content;
+            if (embeds) payload.embeds = embeds;
+        }
+        else {
+            return res.status(400).json({ success: false, error: 'Faltan datos requeridos' });
+        }
         
         const response = await fetch(DISCORD_WEBHOOK_URL, {
             method: 'POST',
@@ -28,7 +54,8 @@ app.post('/send', async (req, res) => {
         if (response.ok) {
             res.status(200).json({ success: true });
         } else {
-            res.status(500).json({ success: false, error: 'Discord error' });
+            const errorData = await response.text();
+            res.status(500).json({ success: false, error: 'Discord error: ' + errorData });
         }
     } catch (error) {
         res.status(500).json({ success: false, error: error.message });
